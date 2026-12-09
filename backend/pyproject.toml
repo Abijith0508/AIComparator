@@ -1,0 +1,11 @@
+[project]
+name = "ai-comparator"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["pdfplumber", "python-docx"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
