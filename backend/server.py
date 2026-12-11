@@ -1,6 +1,8 @@
-"""Local test server for Layer 1. Stdlib only; binds to localhost (no data leaves the machine).
+"""Local server for the inspector. Stdlib only; binds to localhost (no data leaves the machine).
 
   POST /api/extract?name=<file name>   body = raw file bytes  ->  {"doc": Doc, "overlays": [png data URLs]}
+  GET  /api/keys                       the key list per document type (backend/keys.json)
+  PUT  /api/keys                       body = the whole key list; validated, then saved
   GET  /                               the built React app (frontend/dist)
 
 Run (from backend/): uv run python server.py [port]
@@ -16,6 +18,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from layer1 import extract, overlays
+from layer2 import keys
 
 DIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "dist")
 MAX_BYTES = 50 * 2**20
@@ -32,6 +35,22 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_GET(self):
+        if urlparse(self.path).path == "/api/keys":
+            return self.reply(200, keys.load())
+        super().do_GET()
+
+    def do_PUT(self):
+        if urlparse(self.path).path != "/api/keys":
+            return self.reply(404, {"error": "not found"})
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= 2**20:
+                return self.reply(400, {"error": "send the key list as JSON (at most 1 MB)"})
+            return self.reply(200, keys.save(json.loads(self.rfile.read(n))))
+        except (ValueError, UnicodeDecodeError) as e:  # JSONDecodeError is a ValueError
+            return self.reply(400, {"error": str(e)})
 
     def do_POST(self):
         u = urlparse(self.path)

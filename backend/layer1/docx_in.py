@@ -2,7 +2,7 @@
 import os
 
 import docx
-from docx.table import Table as DocxTable
+from docx.table import Table as DocxTable, _Cell
 from docx.text.paragraph import Paragraph
 
 from .edges import finalize
@@ -216,22 +216,39 @@ class Reader:
     def table_cells(self, t: DocxTable, ti):
         """Grid cells of one table, or a refusal reason."""
         tbl = t._tbl
-        if tbl.xpath("./w:tr/w:tc//w:tbl"):
-            return None, "nested table"
         if tbl.xpath("./w:sdt | ./w:tr/w:sdt"):
             return None, "cells inside content controls (python-docx cannot see them)"
-        nrows, ncols = len(t.rows), len(t.columns)
-        grid = t._cells
-        if len(grid) != nrows * ncols:
-            return None, "irregular grid (gridBefore/gridAfter or ragged rows)"
-        first = {}
-        for i, cell in enumerate(grid):
-            first.setdefault(id(cell), (i // ncols, i % ncols, cell))
+        # Resolve the grid from the XML: gridBefore/gridAfter and ragged rows are common in
+        # Word forms; uncovered slots become empty cells flagged `pad`.
+        trs = tbl.tr_lst
+        anchors, at = {}, {}  # id(tc) -> [r, c, rs, cs, tc]; (r, c) -> id(tc)
+        ncols = 0  # columns actually used (tblGrid may declare unused ones)
+        for r, tr in enumerate(trs):
+            c = tr.grid_before
+            for tc in tr.tc_lst:
+                span = tc.grid_span
+                up = at.get((r - 1, c))
+                if tc.vMerge == "continue" and up is not None and anchors[up][1] == c and anchors[up][3] == span:
+                    key = up
+                    anchors[key][2] = r - anchors[key][0] + 1
+                else:
+                    key = id(tc)
+                    anchors[key] = [r, c, 1, span, tc]
+                for k in range(c, c + span):
+                    at[(r, k)] = key
+                c += span
+            ncols = max(ncols, c)
+        nrows = len(trs)
         cells = []
-        for r, c, cell in first.values():
-            rs = sum(1 for rr in range(r, nrows) if grid[rr * ncols + c] is cell)
-            cs = sum(1 for cc in range(c, ncols) if grid[r * ncols + cc] is cell)
-            tc = cell._tc
+        for r in range(nrows):
+            for c in range(ncols):
+                if (r, c) not in at:
+                    cells.append(Cell(id="", r=r, c=c, rs=1, cs=1, text="", flags=["pad"], feat={"shape": "empty"},
+                                      prov={"table_idx": ti, "row": r, "col": c}))
+        for r, c, rs, cs, tc in anchors.values():
+            cell = _Cell(tc, t)
+            for k, sub in enumerate(cell.tables):
+                self.nested.append((sub, f"{ti}n{len(self.nested)}", (r, c)))
             texts, runs, align, pfeat = [], [], None, {}
             for pi, p in enumerate(cell.paragraphs):
                 text, prun, _ = self.para(p, f"table {ti} r{r}c{c}")
@@ -255,6 +272,8 @@ class Reader:
                 flags.append("field")
             if tc.xpath(".//w:drawing | .//w:pict"):
                 flags.append("had_image")
+            if tc.xpath("./w:tbl"):
+                flags.append("has_table")  # its content is a separate table block, see Table.notes
             ind = tc.xpath("./w:p[1]/w:pPr/w:ind/@w:left") or tc.xpath("./w:p[1]/w:pPr/w:ind/@w:start")
             tf = text_feat(text)
             feat = {
@@ -292,6 +311,7 @@ class Reader:
                     items.append(blk)
                     only_empty = False
                 continue
+            self.nested = []
             got, why = self.table_cells(it, ti)
             if why:
                 self.doc.refusals.append(Refusal(f"table {ti}", why))
@@ -299,19 +319,29 @@ class Reader:
                 pass
             else:
                 items.append(("table", *got, ti))
+            # a table inside a cell becomes its own block right after its parent (depth-first)
+            k = 0
+            while k < len(self.nested):
+                sub, name, (pr, pc) = self.nested[k]
+                k += 1
+                sgot, swhy = self.table_cells(sub, name)
+                if swhy:
+                    self.doc.refusals.append(Refusal(f"table {name}", swhy))
+                else:
+                    items.append(("table", *sgot, name, f"nested in table {ti} r{pr}c{pc}"))
             ti += 1
             only_empty = True
         for it in items:
             if isinstance(it, tuple):
-                _, cells, _, n = it
-                self.doc.blocks += finalize(f"p0-t{n}", cells)
+                _, cells, _, n, *note = it
+                self.doc.blocks += finalize(f"p0-t{n}", cells, notes=note)
             else:
                 self.doc.blocks.append(it)
         return finish(self.doc, self.body)
 
     def join(self, prev, got, ti):
         """An author-split table: same column count and identical first row."""
-        _, pcells, pcols, _ = prev
+        _, pcells, pcols, *_ = prev
         cells, ncols = got
         head = lambda cs: [(c.c, c.cs, c.text) for c in sorted(cs, key=lambda c: c.c) if c.r == 0]
         if ncols != pcols or head(cells) != head(pcells):

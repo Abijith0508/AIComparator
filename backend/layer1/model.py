@@ -7,9 +7,11 @@ from dataclasses import asdict, dataclass, field
 
 # Calibration knobs. Tune on the real documents, never per-call.
 TOL = dict(
-    edge_min=0.5,         # edges below this conf are pruned
+    edge_min=0.5,         # edges whose rule/gap/page evidence is below this are pruned (jag/ratio never prune)
     borderless=0.85,      # `rule` component when no ruling line separates the cells
-    tile_frac=0.25,       # tiling tolerance = tile_frac * median row height
+    jag_zero=0.5,         # an overhang of this fraction of the narrower cell scores jag 0 ...
+    jag_pow=2,            # ... jag = 1 - (overhang/jag_zero)^jag_pow: 10% -> 0.96, 30% -> 0.64
+    ratio_slope=1.0,      # small->big edge: ratio = 1 - ratio_slope * (span_ratio - 1): 1.25 -> 0.75, 1.5 -> 0.5, 2 -> 0
     gap_ok=2.0,           # gap component is 1.0 up to gap_ok * median gap ...
     gap_zero=4.0,         # ... falling linearly to 0 at gap_zero * median gap
     margin_frac=0.12,     # top/bottom band (fraction of page height) for header/footer
@@ -17,6 +19,8 @@ TOL = dict(
     cid_frac=0.05,        # refuse a page with more broken glyphs than this
     image_page_frac=0.8,  # refuse a page if one image covers this much of it
     seg_gap_em=0.8,       # borderless: a gap wider than this * font size splits cells
+    word_x=0.3,           # pdf word joining: x/y tolerance = this * median char size (pdfplumber: 3pt)
+    word_y=0.3,
     snap=2.0,             # pt; clustering tolerance for grid lines
     col_match=3.0,        # pt; column boundaries must match within this to stitch pages
     cont_partial=0.7,     # continuation score when only column boundaries match
@@ -198,6 +202,18 @@ def finish(doc: Doc, body_size) -> Doc:
     texts = [x.text for x in b if x.kind == "text"]
     texts += [c.text for x in b if x.kind == "table" for c in x.cells]
     doc.stats = doc_stats(texts, body_size)
+    # font_differs: the item's font is not the body font (the one carrying the most text).
+    # Style evidence that survives font names without "Bold" (e.g. CIDFont+F1 vs +F2).
+    items = [x for x in b if x.kind == "text"] + [c for x in b if x.kind == "table" for c in x.cells]
+    fonts = Counter()
+    for x in items:
+        if x.feat.get("font"):
+            fonts[x.feat["font"]] += len(x.text.strip())
+    body_font = fonts.most_common(1)[0][0] if fonts else None
+    doc.stats["body_font"] = body_font
+    for x in items:
+        f = x.feat.get("font")
+        x.feat["font_differs"] = None if f is None or body_font is None else f != body_font
     return doc
 
 

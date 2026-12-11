@@ -33,7 +33,7 @@ def neighbours(cell, at, d, reverse=False):
 
 
 def tiles_err(span, parts):
-    """Worst seam error when `parts` should cover `span` edge to edge (clean join)."""
+    """Worst seam error when `parts` should cover `span` edge to edge."""
     if not parts:
         return float("inf")
     parts = sorted(parts)
@@ -42,8 +42,40 @@ def tiles_err(span, parts):
     return max(errs)
 
 
-def tiles(span, parts, tol):
-    return tiles_err(span, parts) <= tol
+def curve(o):
+    """Fraction of misfit -> score: a few points for small misfits, 0 at jag_zero."""
+    return max(0.0, 1 - (min(o, 1.0) / TOL["jag_zero"]) ** TOL["jag_pow"])
+
+
+def jag(sa, sb):
+    """How cleanly two spans join: the part of the narrower span lying outside the other,
+    as a fraction of it, mapped to a score. Small overhangs cost a few points; it falls
+    sharply towards jag_zero (default 50%) and is 0 beyond. Overhang under `snap` pt is jitter."""
+    n, w = sorted((sa, sb), key=lambda s: s[1] - s[0])
+    out = max(0.0, w[0] - n[0]) + max(0.0, n[1] - w[1])
+    return curve(0.0 if out < TOL["snap"] else out / max(n[1] - n[0], 1e-6))
+
+
+def wide_side(a, b, span, at, d):
+    """How well the wider cell's neighbours (on the side facing the other cell) tile its
+    span, scored on the same curve. Catches a small cell under a much wider one whose
+    other neighbours do not line up with its edges."""
+    wa, wb = span(a), span(b)
+    if (wa[1] - wa[0]) >= (wb[1] - wb[0]):
+        w, parts = wa, [span(p) for p in neighbours(a, at, d)]
+    else:
+        w, parts = wb, [span(p) for p in neighbours(b, at, d, reverse=True)]
+    err = tiles_err(w, parts)
+    return curve(0.0 if err < TOL["snap"] else err / max(w[1] - w[0], 1e-6))
+
+
+def size_score(la, lb):
+    """Edge from a smaller cell (extent la) to a bigger one (lb): falls linearly with the
+    ratio, 0 at 1 + 1/ratio_slope. A big cell linking to smaller ones (a spanning header
+    over its sub-columns) scores 1.0."""
+    if la >= lb:
+        return 1.0
+    return round(max(0.0, 1 - TOL["ratio_slope"] * (lb / max(la, 1e-6) - 1)), 3)
 
 
 def _score(a, b, d, at, geo):
@@ -54,30 +86,26 @@ def _score(a, b, d, at, geo):
     else:
         span = lambda x: (x._vbox[0], x._vbox[2])
         k, gaps = a.r + a.rs - 1, geo["ygap"]
-    ea = tiles_err(span(a), [span(p) for p in neighbours(a, at, d)])
-    eb = tiles_err(span(b), [span(p) for p in neighbours(b, at, d, reverse=True)])
-    tiling = max(0.0, 1 - min(ea, eb) / geo["tol"])
     g = gaps[k] if k < len(gaps) and gaps[k] is not None else 0.0
     med = max(median([x for x in gaps if x is not None and x >= 0]), 1.0)
     lo, hi = TOL["gap_ok"] * med, TOL["gap_zero"] * med
     gap = 1.0 if g <= lo else max(0.0, (hi - g) / (hi - lo))
-    sa, sb = span(a), span(b)
-    ov = max(0.0, min(sa[1], sb[1]) - max(sa[0], sb[0])) / max(min(sa[1] - sa[0], sb[1] - sb[0]), 1e-6)
     page = geo["cont"].get(k, 1.0) if a.prov.get("page") != b.prov.get("page") else 1.0
     why = {
-        "tiling": tiling,
+        "jag": min(jag(span(a), span(b)), wide_side(a, b, span, at, d)),
         "rule": 1.0 if geo["ruled"] else TOL["borderless"],
         "gap": gap,
-        "overlap": min(ov, 1.0),
         "page": page,
     }
-    return {n: round(v, 3) for n, v in why.items()}, g
+    la, lb = span(a)[1] - span(a)[0], span(b)[1] - span(b)[0]
+    why["ratio"] = size_score(la, lb) if abs(la - lb) >= TOL["snap"] else 1.0
+    return {n: round(v, 3) for n, v in why.items()}, g, round(max(la, lb) / max(min(la, lb), 1e-6), 2)
 
 
 STYLE = ("bold", "size_ratio", "font")
 
 
-def edge_feat(a, b, fwd, back, gap, rule_w):
+def edge_feat(a, b, fwd, back, gap, rule_w, ratio):
     fa, fb = a.feat, b.feat
     return {
         # fill None means "no fill observed", so it is compared as-is.
@@ -89,6 +117,7 @@ def edge_feat(a, b, fwd, back, gap, rule_w):
         "rule_w": rule_w,
         "crosses_page": a.prov.get("page") != b.prov.get("page"),
         "fan": "fan-out" if len(fwd) > 1 else "fan-in" if len(back) > 1 else "1:1",
+        "span_ratio": ratio,  # wider / narrower extent along the shared side (1.0 = same size)
     }
 
 
@@ -102,12 +131,17 @@ def finalize(tid, cells, geo=None, notes=None):
             fwd = neighbours(a, at, d)
             for b in fwd:
                 if geo is None:
-                    why, g, conf, rw = {"source": "docx_grid"}, None, 1.0, None
+                    ext = (lambda x: x.rs) if d == "R" else (lambda x: x.cs)  # grid units
+                    ratio = round(max(ext(a), ext(b)) / min(ext(a), ext(b)), 2)
+                    why, g, rw = {"source": "docx_grid", "ratio": size_score(ext(a), ext(b))}, None, None
+                    conf = why["ratio"]
                 else:
-                    why, g = _score(a, b, d, at, geo)
+                    why, g, ratio = _score(a, b, d, at, geo)
                     conf, rw = min(why.values()), geo["rule_w"](a, b, d)
-                feat = edge_feat(a, b, fwd, neighbours(b, at, d, reverse=True), g, rw)
-                (kept if conf >= TOL["edge_min"] else pruned).append((a, b, d, round(conf, 3), why, feat))
+                feat = edge_feat(a, b, fwd, neighbours(b, at, d, reverse=True), g, rw, ratio)
+                # jaggedness and size ratio only lower conf (L2 weighs them); hard evidence (rule, gap, page) cuts
+                hard = min((v for k, v in why.items() if k not in ("jag", "ratio") and isinstance(v, float)), default=1.0)
+                (kept if hard >= TOL["edge_min"] else pruned).append((a, b, d, round(conf, 3), why, feat))
 
     parent = {id(c): id(c) for c in cells}
 

@@ -1,0 +1,662 @@
+{
+ "PO": {
+  "fields": [
+   {
+    "key": "PO Number",
+    "aliases": [
+     "PO NO",
+     "PO NO.",
+     "PO No",
+     "Buyer's Order No.",
+     "Buyer's Order No. & Date",
+     "Buyer's Order No & Date",
+     "Buyers Order No. & Date",
+     "Buyers Order No's",
+     "Order No",
+     "PO NO.",
+     "Buyer PO #"
+    ]
+   },
+   {
+    "key": "SKU",
+    "aliases": [
+     "ITEM NO.",
+     "Item No.",
+     "Item #",
+     "Item",
+     "Product Code",
+     "SKU NO.",
+     "SKU",
+     "Cust. Ref (Supplier Article No)",
+     "Marks & Nos./ Container No.",
+     "Marks & Nos./Container No."
+    ]
+   },
+   {
+    "key": "Product Name",
+    "aliases": [
+     "Item Description",
+     "Item Description ( GLAZED PORCELAIN TILES )",
+     "Description of Goods",
+     "Description of Goods (GLAZED PORCELAIN TILES)",
+     "DESCRIPTION OF GOODS",
+     "Description",
+     "DESIGN NAME"
+    ]
+   },
+   {
+    "key": "Order Quantity",
+    "aliases": [
+     "Quantity",
+     "Quantity Boxes",
+     "Total Qty Box",
+     "BOXES",
+     "Qty.",
+     "Revised Qty.",
+     "Quantity Pack/Pair/Pcs/"
+    ]
+   }
+  ],
+  "tables": [
+   {
+    "key": "Order Lines",
+    "columns": [
+     {
+      "key": "SKU",
+      "aliases": [
+       "ITEM NO.",
+       "Item No.",
+       "Item #",
+       "Item",
+       "Product Code",
+       "SKU NO.",
+       "SKU",
+       "Cust. Ref (Supplier Article No)",
+       "Marks & Nos./ Container No.",
+       "Marks & Nos./Container No."
+      ]
+     },
+     {
+      "key": "Order Quantity",
+      "aliases": [
+       "Quantity",
+       "Quantity Boxes",
+       "Total Qty Box",
+       "BOXES",
+       "Qty.",
+       "Revised Qty.",
+       "Quantity Pack/Pair/Pcs/"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "SI": {
+  "fields": [
+   {
+    "key": "PO Number",
+    "aliases": [
+     "Order No.",
+     "Client PO No."
+    ]
+   },
+   {
+    "key": "SKU",
+    "aliases": [
+     "Product Item Code",
+     "Client ref#",
+     "Client Ref#"
+    ]
+   },
+   {
+    "key": "Product Name",
+    "aliases": [
+     "Product Description"
+    ]
+   },
+   {
+    "key": "Order Quantity",
+    "aliases": []
+   },
+   {
+    "key": "Offered Quantity",
+    "aliases": [
+     "QTY",
+     "Shpt unit Qty"
+    ]
+   },
+   {
+    "key": "Inspected Quantity",
+    "aliases": [
+     "Sample Size"
+    ]
+   },
+   {
+    "key": "Inspection Result",
+    "aliases": [
+     "Result",
+     "INSPECTION RESULT"
+    ]
+   },
+   {
+    "key": "Passed Quantity",
+    "aliases": [
+     "Accepted Quantity"
+    ]
+   },
+   {
+    "key": "Rejected Quantity",
+    "aliases": []
+   },
+   {
+    "key": "Defective Quantity",
+    "aliases": []
+   },
+   {
+    "key": "Defects Found",
+    "aliases": [
+     "Defect Found"
+    ]
+   },
+   {
+    "key": "Remarks",
+    "aliases": [
+     "Problematic Remark"
+    ]
+   },
+   {
+    "key": "Carton & Pallet Quantity",
+    "aliases": [
+     "Carton &Pallet Qty",
+     "Carton & Pallet Qty"
+    ]
+   }
+  ],
+  "tables": [
+   {
+    "key": "SKU Results",
+    "columns": [
+     {
+      "key": "SKU",
+      "aliases": [
+       "Product Item Code",
+       "Client ref#"
+      ]
+     },
+     {
+      "key": "Result",
+      "aliases": [
+       "Result",
+       "Inspection Result"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "Quantity Details",
+    "columns": [
+     {
+      "key": "Order Quantity",
+      "aliases": []
+     },
+     {
+      "key": "Offered Quantity",
+      "aliases": []
+     },
+     {
+      "key": "Accepted Quantity",
+      "aliases": []
+     }
+    ]
+   },
+   {
+    "key": "Defects",
+    "columns": [
+     {
+      "key": "Critical",
+      "aliases": [
+       "Cri."
+      ]
+     },
+     {
+      "key": "Major",
+      "aliases": [
+       "Maj."
+      ]
+     },
+     {
+      "key": "Minor",
+      "aliases": [
+       "Min."
+      ]
+     }
+    ]
+   },
+   {
+    "key": "Remarks",
+    "columns": [
+     {
+      "key": "SKU",
+      "aliases": [
+       "Product Item Code"
+      ]
+     },
+     {
+      "key": "Remark",
+      "aliases": [
+       "Problematic Remark"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "Size and Weight Check",
+    "columns": [
+     {
+      "key": "Carton Weight",
+      "aliases": [
+       "Carton gross weight"
+      ]
+     },
+     {
+      "key": "PSS Value",
+      "aliases": [
+       "Unit size/weight in PSS"
+      ]
+     },
+     {
+      "key": "Actual Finding",
+      "aliases": [
+       "Actual finding"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "Onsite Tests",
+    "columns": [
+     {
+      "key": "Test",
+      "aliases": [
+       "Onsite test",
+       "Test"
+      ]
+     },
+     {
+      "key": "Reading 1",
+      "aliases": [
+       "SA1"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "Checks",
+    "columns": [
+     {
+      "key": "Check",
+      "aliases": [
+       "Specific QC Test Description",
+       "Description"
+      ]
+     },
+     {
+      "key": "Sample Size",
+      "aliases": []
+     },
+     {
+      "key": "Result",
+      "aliases": []
+     }
+    ]
+   },
+   {
+    "key": "Packaging Measurement",
+    "columns": [
+     {
+      "key": "Package",
+      "aliases": []
+     },
+     {
+      "key": "Spec Length",
+      "aliases": [
+       "Specification › L"
+      ]
+     },
+     {
+      "key": "Spec Width",
+      "aliases": [
+       "Specification › B"
+      ]
+     },
+     {
+      "key": "Spec Height",
+      "aliases": [
+       "Specification › H"
+      ]
+     },
+     {
+      "key": "Spec Weight",
+      "aliases": [
+       "Specification › Wt."
+      ]
+     },
+     {
+      "key": "Spec Qty",
+      "aliases": [
+       "Specification › Qty."
+      ]
+     },
+     {
+      "key": "Found Length",
+      "aliases": [
+       "Findings › L"
+      ]
+     },
+     {
+      "key": "Found Width",
+      "aliases": [
+       "Findings › B"
+      ]
+     },
+     {
+      "key": "Found Height",
+      "aliases": [
+       "Findings › H"
+      ]
+     },
+     {
+      "key": "Found Weight",
+      "aliases": [
+       "Findings › Wt."
+      ]
+     },
+     {
+      "key": "Found Qty",
+      "aliases": [
+       "Findings › Qty."
+      ]
+     }
+    ]
+   },
+   {
+    "key": "Barcodes",
+    "columns": [
+     {
+      "key": "Package",
+      "aliases": []
+     },
+     {
+      "key": "Specification",
+      "aliases": []
+     },
+     {
+      "key": "Scan",
+      "aliases": []
+     }
+    ]
+   }
+  ]
+ },
+ "PSS": {
+  "fields": [
+   {
+    "key": "SKU",
+    "aliases": [
+     "Client ref #",
+     "Adeo key #",
+     "Buyer ref#",
+     "Item#"
+    ]
+   },
+   {
+    "key": "Product Description",
+    "aliases": [
+     "Item Description"
+    ]
+   },
+   {
+    "key": "Size",
+    "aliases": [
+     "Size cm",
+     "Size (mm)"
+    ]
+   },
+   {
+    "key": "Net Weight per Piece",
+    "aliases": [
+     "Net Weight / Pc(kg)"
+    ]
+   },
+   {
+    "key": "Unit Barcode",
+    "aliases": [
+     "Unit Barcode",
+     "Unit EAN Code",
+     "Unit Pack › Barcode"
+    ]
+   },
+   {
+    "key": "Unit Pack",
+    "aliases": [
+     "Unit"
+    ]
+   },
+   {
+    "key": "Inner Pack",
+    "aliases": [
+     "Inner"
+    ]
+   },
+   {
+    "key": "Master Pack",
+    "aliases": [
+     "Master"
+    ]
+   },
+   {
+    "key": "Pallet Pack",
+    "aliases": [
+     "Pallet",
+     "Crate"
+    ]
+   },
+   {
+    "key": "Onsite Tests",
+    "aliases": [
+     "Onsite Physical tests",
+     "Onsite Test Requirements"
+    ]
+   },
+   {
+    "key": "Water Absorption",
+    "aliases": [
+     "Water absorption rate"
+    ]
+   },
+   {
+    "key": "Breaking Strength",
+    "aliases": [
+     "Breaking strength (N)"
+    ]
+   },
+   {
+    "key": "MOR",
+    "aliases": [
+     "MOR(N/mm2)"
+    ]
+   },
+   {
+    "key": "Planarity",
+    "aliases": [
+     "Planarity of tile"
+    ]
+   },
+   {
+    "key": "Rectangularity",
+    "aliases": []
+   },
+   {
+    "key": "Surface Flatness",
+    "aliases": [
+     "Surface flatness"
+    ]
+   },
+   {
+    "key": "Stain Resistance",
+    "aliases": [
+     "Stain resistance"
+    ]
+   }
+  ],
+  "tables": [
+   {
+    "key": "Measurements",
+    "columns": [
+     {
+      "key": "Length",
+      "aliases": []
+     },
+     {
+      "key": "Width",
+      "aliases": []
+     },
+     {
+      "key": "Thickness",
+      "aliases": []
+     }
+    ]
+   },
+   {
+    "key": "Product Specification",
+    "columns": [
+     {
+      "key": "Net Weight per Piece",
+      "aliases": [
+       "Net Weight / Pc(kg)"
+      ]
+     },
+     {
+      "key": "Water Absorption",
+      "aliases": [
+       "Water absorption rate"
+      ]
+     },
+     {
+      "key": "Breaking Strength",
+      "aliases": [
+       "Breaking strength (N)"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "Unit Pack Logistics",
+    "columns": [
+     {
+      "key": "Barcode",
+      "aliases": [
+       "Unit Pack › Barcode"
+      ]
+     },
+     {
+      "key": "Dimensions",
+      "aliases": [
+       "Unit Pack › Dimensions In cms",
+       "Unit Pack › Dimensions In cms Tol.+/-3%",
+       "Unit Pack › Dimensions In cms Tol. +/-3%",
+       "Unit Pack › Dimensions In cms Tol.+/- 3%",
+       "Unit Pack › Dimensions In cms Tol. +/- 3%"
+      ]
+     },
+     {
+      "key": "Weight",
+      "aliases": [
+       "Unit Pack › Wt. (Kg)",
+       "Unit Pack › Wt. (Kg) Tol.+/-5%",
+       "Unit Pack › Wt. (Kg) Tol. +/-5%",
+       "Unit Pack › Wt. (Kg) Tol.+/- 5%",
+       "Unit Pack › Wt. (Kg) Tol. +/- 5%"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "Master Pack Logistics",
+    "columns": [
+     {
+      "key": "Barcode",
+      "aliases": [
+       "Master Pack › Barcode"
+      ]
+     },
+     {
+      "key": "Dimensions",
+      "aliases": [
+       "Master Pack › Dimensions In cms",
+       "Master Pack › Dimensions In cms Tol.+/-3%",
+       "Master Pack › Dimensions In cms Tol. +/-3%",
+       "Master Pack › Dimensions In cms Tol.+/- 3%",
+       "Master Pack › Dimensions In cms Tol. +/- 3%"
+      ]
+     },
+     {
+      "key": "Weight",
+      "aliases": [
+       "Master Pack › Wt. (Kg)",
+       "Master Pack › Wt. (Kg) Tol.+/-5%",
+       "Master Pack › Wt. (Kg) Tol. +/-5%",
+       "Master Pack › Wt. (Kg) Tol.+/- 5%",
+       "Master Pack › Wt. (Kg) Tol. +/- 5%"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "Pallet Logistics",
+    "columns": [
+     {
+      "key": "Barcode",
+      "aliases": [
+       "Pallet › Barcode",
+       "Crate › Barcode"
+      ]
+     },
+     {
+      "key": "Dimensions",
+      "aliases": [
+       "Pallet › Dimensions In cms",
+       "Pallet › Dimensions In cms Tol.+/-3%",
+       "Pallet › Dimensions In cms Tol. +/-3%",
+       "Pallet › Dimensions In cms Tol.+/- 3%",
+       "Pallet › Dimensions In cms Tol. +/- 3%",
+       "Pallet › Dimensions In cms ( only for height Tolerance +/-3% )",
+       "Crate › Dimensions In cms",
+       "Crate › Dimensions In cms Tol.+/-3%",
+       "Crate › Dimensions In cms Tol. +/-3%",
+       "Crate › Dimensions In cms Tol.+/- 3%",
+       "Crate › Dimensions In cms Tol. +/- 3%",
+       "Crate › Dimensions In cms ( only for height Tolerance +/-3% )"
+      ]
+     },
+     {
+      "key": "Weight",
+      "aliases": [
+       "Pallet › Wt. (Kg)",
+       "Pallet › Wt. (Kg) Tol.+/-5%",
+       "Pallet › Wt. (Kg) Tol. +/-5%",
+       "Pallet › Wt. (Kg) Tol.+/- 5%",
+       "Pallet › Wt. (Kg) Tol. +/- 5%",
+       "Crate › Wt. (Kg)",
+       "Crate › Wt. (Kg) Tol.+/-5%",
+       "Crate › Wt. (Kg) Tol. +/-5%",
+       "Crate › Wt. (Kg) Tol.+/- 5%",
+       "Crate › Wt. (Kg) Tol. +/- 5%"
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

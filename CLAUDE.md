@@ -32,7 +32,8 @@ pdf ───► words+lines ─► noise ─► cells ─► edges+conf ─► 
 | Layer | Job | Status |
 |---|---|---|
 | L1 | File → structured `Doc` objects (tables + text, noise removed, edge confidence) | **built** (v1; see "Layer 1 as built") |
-| L2 | Label cells (section / header / row key / value / total / note) → flat records | planned |
+| L2 | Interpret the input matrices: key-value pairs (left→right or top→bottom) and tables (a key-value pattern that repeats, down or across) | **redesign from scratch** (v3 removed 2026-12-11; only the master key list remains) |
+| L2.5 | Map verbatim labels to canonical keys (type is chosen by the user: PO / SI / PSS) | planned |
 | Map | Map raw headers → canonical fields via a config of known columns | planned |
 | L3 | Join rows, normalize, apply the mismatch gate | planned |
 | L4 | UI: MISMATCH and UNVERIFIED lists, with evidence from both documents | planned |
@@ -43,7 +44,7 @@ pdf ───► words+lines ─► noise ─► cells ─► edges+conf ─► 
 
 Two input flows produce **one output schema**:
 - **docx → objects directly.** The grid is exact, so every edge has conf 1.0 and no graph is built.
-- **PDF → words + ruling lines → noise removal → cells → directed RIGHT/DOWN edges with confidence → tiling pruning → page stitching → objects.**
+- **PDF → words + ruling lines → noise removal → cells → directed RIGHT/DOWN edges with confidence (jaggedness lowers it) → page stitching → objects.**
 
 L1 **labels nothing**; it only records features (bold, size_ratio, …) for L2.
 
@@ -127,7 +128,7 @@ Cell flags (safety): `struck` (strikethrough: `w:strike` / `w:dstrike`, or a lin
   - it has no characters
   - more than ~5% of its characters are `(cid:N)` or `�` (a broken font mapping)
   - it is mostly one image (a disguised scan)
-- **docx:** refuse files with tracked changes (`w:ins` / `w:del`); they must be accepted first. Refuse nested tables, and tables whose cells are hidden inside content controls (`w:sdt` in `w:tr`).
+- **docx:** refuse files with tracked changes (`w:ins` / `w:del`); they must be accepted first. Refuse tables whose cells are hidden inside content controls (`w:sdt` in `w:tr`). Ragged rows and nested tables are read (see "Layer 1 as built").
 
 ### Step 2: noise removal (every item is logged in `Removed`)
 | Noise | docx | PDF |
@@ -158,26 +159,23 @@ A single-page PDF has no repetition to learn from, so margin text that isn't a p
 - Only **RIGHT and DOWN** edges exist, because values sit to the right of or below their field. The graph is acyclic; walk backwards via predecessors.
 - **docx:** RIGHT goes to the next column and DOWN to the next row; spanning cells get several edges. `conf = 1.0`, `why = {"source": "docx_grid"}`.
 - **PDF:** a candidate edge goes to the nearest cell whose span overlaps. An edge never crosses a ruling line.
-- **Clean-join (tiling) rule:** keep A→B only if A's neighbours tile A's span edge to edge, or B's neighbours tile B's span. (The 3-box case: A spans B + C exactly, so the join is clean; if A ends partway down C, the edge is cut.)
-  - Run it on **cell boxes / row bands, never raw text boxes**: vertically centred text in a wrapped row would otherwise be cut.
-  - Tolerance = 0.25 × median row height.
-  ```python
-  def tiles(span, parts, tol):
-      return bool(parts) and abs(parts[0][0]-span[0]) <= tol \
-          and abs(parts[-1][1]-span[1]) <= tol \
-          and all(abs(a[1]-b[0]) <= tol for a, b in zip(parts, parts[1:]))
-  ```
+- **Jaggedness lowers confidence; it never cuts an edge** (user decision, 2026-12-10). L2 weighs each direction separately, so a weak RIGHT link does not cost a strong DOWN link.
+  - Overhang = the part of the narrower cell's span lying outside the other's, as a fraction of it (heights for R edges, widths for D edges). Under `TOL.snap` (2pt) it is jitter and counts as 0.
+  - `jag = 1 − (overhang / TOL.jag_zero)^TOL.jag_pow` (0.5, 2): 5% → 0.99, 10% → 0.96, 20% → 0.84, 30% → 0.64, 40% → 0.36, ≥ 50% → 0. (The 3-box case: A spans B + C exactly, so both joins score 1; if A ends halfway down C, A→C scores 0 and A→B stays 1.)
+  - The wider cell is also checked from its own side: its neighbours facing the other cell must tile its span; the tiling error goes through the same curve. `jag = min(pair overhang, wide-side tiling)`, so a wide cell over cells that tile it stays 1.0, and one that only half-covers drops. `Edge.feat.span_ratio` = wider span / narrower span (grid units for docx).
+  - **Size ratio** (user decision, 2026-12-10): an edge from a smaller cell to a bigger one (extent along the shared side, more than `snap` apart) gets `ratio = 1 − TOL.ratio_slope × (span_ratio − 1)` (slope 1.0): 1.25× → 0.75, 1.5× → 0.5, ≥ 2× → 0. A bigger cell linking to smaller ones (a spanning header over its sub-columns, a vMerged group over its rows) scores 1.0. It applies to docx too (grid units), so docx conf is 1.0 except on small→big edges. Like `jag`, it lowers conf and never prunes.
+  - Measure it on **cell boxes / row bands, never raw text boxes**: vertically centred text in a wrapped row would otherwise look jagged.
 - **`conf = min(components)`.** The weakest piece of evidence decides; every component is logged in `why`:
 
 | Component | Score |
 |---|---|
-| `tiling` | 1 − (worst seam misalignment / tol); 0 means the edge is pruned |
+| `jag` | the overhang curve above; never prunes |
+| `ratio` | small→big size ratio (above); never prunes |
 | `rule` | 1.0 if a shared ruling border separates the cells; `TOL.borderless` (0.85) if not |
 | `gap` | 1.0 up to 2 × the block's median gap, falling linearly to 0 at 4 × |
-| `overlap` | span overlap / smaller span |
 | `page` | 1.0 on the same page; across a page break, the continuation score from step 5 |
 
-- Edges with `conf < TOL.edge_min` (0.5) are dropped from the output but drawn in the overlay. Blocks are the connected components of the kept edges (a small union-find; no networkx).
+- Edges whose hard evidence (`rule`, `gap`, `page`) is below `TOL.edge_min` (0.5) are dropped from the output but drawn in the overlay. A kept edge can still have a low `conf` because of `jag`. Blocks are the connected components of the kept edges (a small union-find; no networkx).
 - Pruned edges often mark **block boundaries**, such as side-by-side tables.
 
 ### Step 5: page stitching
@@ -200,12 +198,13 @@ A single-page PDF has no repetition to learn from, so margin text that isn't a p
 - `backend/layer1/model.py`: dataclasses, `TOL`, `to_json`
 - `backend/layer1/docx_in.py`: steps 1–5 for docx
 - `backend/layer1/pdf_in.py`: steps 1–3 and 5 for PDF
-- `backend/layer1/edges.py`: step 4 (candidates, conf, tiling, union-find); PDF only
+- `backend/layer1/edges.py`: step 4 (candidates, conf, jag, union-find); PDF only
 - `backend/layer1/__init__.py`: format detection (magic bytes), `extract()`, `overlays()`
 - `backend/layer1/__main__.py`: CLI
+- `backend/layer2/keys.py`: the master key list (`TYPES`, `load`, `save`, validation); `backend/keys.json`: the list itself. No labelling code yet
 - `backend/server.py`: local API and static host for the inspector UI
-- `frontend/`: React (Vite) inspector: blocks, table grids coloured by confidence/fill/shape, cell and edge inspector, page overlays, removed-items list, JSON download
-- `backend/tests/make_fixtures.py`, `backend/tests/test_layer1.py`
+- `frontend/`: React + TypeScript (Vite) inspector. Tabs: 1 Removed noise, 2 Page overlay (PDF only), 3 Cells & edges (grid coloured by conf/fill/shape, plus the cell/edge inspector), 4 Clean copy (opens by default), 5 L1 JSON. A **Keys (master list)** button opens the key-list editor (`src/Keys.tsx`). `src/types.ts` mirrors `model.py` and the key list
+- `backend/tests/make_fixtures.py`, `backend/tests/test_layer1.py`, `backend/tests/test_keys.py`
 
 ### Verification
 - **docx is the ground truth for the PDF flow.**
@@ -221,7 +220,7 @@ A single-page PDF has no repetition to learn from, so margin text that isn't a p
     - two tables side by side
     - a borderless table
     - text and headings between tables
-- **Edge confidence:** edges in ruled tables have conf ≥ 0.9; edges in borderless tables are ≤ 0.85; a staggered 3-box layout produces a pruned edge.
+- **Edge confidence:** edges in ruled tables have conf ≥ 0.9; edges in borderless tables are ≤ 0.85; a staggered 3-box layout gives the overhanging edge conf 0 without splitting the table.
 - **Noise:** every header, footer, page-number and watermark item appears in `Removed` and in no block.
 - **Refusals:** an image-only page, an encrypted PDF and a docx with tracked changes each produce a refusal, never an empty output.
 - **Real documents:** run the CLI on the three real documents, inspect the overlays and tune `TOL`.
@@ -229,31 +228,26 @@ A single-page PDF has no repetition to learn from, so margin text that isn't a p
 
 ---
 
-## Later layers (planned, not built)
+## Later layers (L2 to be redesigned; L2.5–L4 planned)
 
-### L2: labelling
-- Label per table, not per cell.
-- Deterministic heuristics first: features, data-type patterns, full-width or bold rows → section.
-- A local LLM (if ever needed) sees the whole table, returns labels **against cell IDs only**, and is constrained to a JSON schema.
-- A label is accepted only when the heuristic and the LLM agree; otherwise it is `unknown`.
-- Label set: section, sub-section, column header, row header / key, value, subtotal / total, unit row, note, empty.
-- A value's header is the **top of its DOWN chain**, skipping section rows. A row key is the **start of its RIGHT chain**.
-- Header-row ambiguity: a trailing colon on the same line → RIGHT; an all-text row with typed values below → DOWN. Labels sitting under their values (signature blocks) → `unknown`.
-- Output flat records: `{doc, table_id, section_path, row_key, field_raw, value_raw, conf, prov}`.
+### L2 (redesign, 2026-12-11)
+The v3 labelling (sections / key-value pairs / tables in passes) was removed to start fresh; a copy is outside the repo. User guidance for the new design:
+- **Terms:** *input matrix* = one L1 `Table` grid. *Table* = a table L2 finds inside an input matrix.
+- Key-value pairs run **left to right or top to bottom**, or sit inside one cell (`Key :- value`). A **table is a key-value pattern that repeats**, down (a key row over ≥ 2 value rows) or across (a key column beside ≥ 2 value columns). One value row/column is just key-value pairs.
+- Deduce from the **text content pattern** (keys: short words, abbreviations, units/tolerances in brackets, trailing `:`; values: numbers, codes, dates, measures, verdicts, names) and position. **Don't overfit** to one template or to document-specific words.
+- Ground truth (key lists, what is a pair or a table) comes from reading the documents, never from our own L1/L2 output.
 
-### Field mapping (known columns → config, not code)
-The columns and values to look for are known for the three document types. They live in a config file used by **this layer, not L1**, because filtering in L1 would hide extraction failures.
-```yaml
-row_key: item_code
-fields:
-  quantity:   {type: int,     aliases: {po: ["Qty"], invoice: ["No. of pcs"], packing: ["Pieces"]}, tol: 0}
-  unit_price: {type: decimal, aliases: {po: ["Unit Price"], invoice: ["Rate"]},                     tol: 0.01}
-```
-- Match after normalizing (fold case, collapse whitespace, strip punctuation, join multi-row headers into a path such as `Price › Unit`). **Exact match only.**
+### Master key list (`backend/keys.json`, edited on the Keys page)
+- Types: **PO** (PIs count as PO), **SI** (self-inspection report), **PSS** (product spec sheet).
+- Format: `{PO|SI|PSS: {fields: [{key, aliases[]}], tables: [{key, columns: [{key, aliases[]}]}]}}`. Keys are direction-free: a key matches wherever its label sits. A table is a group of keys that repeat (down or across); two-level headers are written as paths (`Unit Pack › Barcode`).
+- Matching: fold case, collapse whitespace, strip a trailing `:` / `:-`, then **exact**. No fuzzy matching.
+- **Scope = the QA email's verification points only** (PO number, SKU, product name, order/offered/inspected/passed/rejected/defective quantity, inspection result, defects, remarks, product measurements and weight with tolerances, barcodes, inner/carton/pallet quantity, dimensions and weight, onsite tests). Aliases were read from the documents in `data/` (2026-12-11).
+- Not in the list: anything needing images or OCR (required photos, label/barcode reading from photos), and email items no document prints as text (height for tiles, marking requirements).
+
+### Field mapping (L2.5)
 - An unmatched header is reported ("add an alias"), never guessed.
 - A value that fails its field's type means the extraction is suspect, so the result is `UNVERIFIED`.
 - Embeddings or an LLM are needed only if unconfigured documents appear. YAGNI until then.
-- L1 may *warn* when an expected header text appears nowhere in a document; that usually means an extraction failure.
 
 ### L3: comparison and mismatch gate
 - Join rows on an **exact 1:1 key** (row key + section_path). No fuzzy joins.
@@ -282,13 +276,13 @@ fields:
 
 ## Environment and commands
 - Python 3.14, `uv`, Node 22, LibreOffice (`soffice`, only needed by the tests).
-- Layout: `backend/` (Python: `layer1/`, `server.py`, `tests/`, `pyproject.toml`) and `frontend/` (React + Vite).
+- Layout: `backend/` (Python: `layer1/`, `layer2/`, `server.py`, `tests/`, `pyproject.toml`) and `frontend/` (React + Vite).
 - Set up: `cd backend && uv sync`; `cd frontend && npm install`.
 - Tests (in `backend/`): `uv run python -m pytest tests/` (builds docx fixtures and renders them to PDF with soffice).
 - CLI (in `backend/`): `uv run python -m layer1 FILE [--json out.json] [--overlay dir/]`
 - Inspector UI: `cd frontend && npm run build`, then `cd backend && uv run python server.py` → http://127.0.0.1:8000.
   For UI work: run the server, plus `cd frontend && npm run dev` (Vite proxies `/api` to port 8000).
-- `server.py` is stdlib only and binds to 127.0.0.1: `POST /api/extract?name=F` with the raw file bytes as the body returns `{doc, overlays}`.
+- `server.py` is stdlib only and binds to 127.0.0.1: `POST /api/extract?name=F` with the raw file bytes as the body returns `{doc, overlays}`. `GET /api/keys` returns the key list; `PUT /api/keys` validates and saves it.
 
 ## Layer 1 as built (v1): differences from the spec above, and known limits
 - `Table.pruned` holds the edges below `edge_min`, for the UI and overlays. They are not used downstream.
@@ -296,7 +290,11 @@ fields:
 - Header/footer detection: lines in the top/bottom `margin_frac` (0.12) band, repeated at the same position (±3pt) on ≥ `repeat_frac` of pages. **Lines inside ruled tables are never candidates**, so a repeated table header row reaches stitching instead of being deleted.
 - PDF cell text joins the observed lines with `\n`; docx joins paragraphs with `\n`. Compare cell text with whitespace normalized.
 - Docx ids use page `p0` (docx has no pages).
+- Docx grids are resolved from the XML (`gridBefore`, `gridSpan`, `vMerge`), not python-docx's cell list. Ragged rows are padded with empty cells flagged `pad`. A nested table becomes its own block `p0-t{i}n{k}` with the note `nested in table i rRcC`; its parent cell gets the flag `has_table`.
+- PDF words use `extract_words` tolerances scaled to the page's median char size (`TOL.word_x`/`word_y` = 0.3 × size), so small fonts don't interleave letters.
+- `Doc.stats.body_font` = the font carrying the most text. Cells and text blocks get `feat.font_differs` (None if the font is unknown): style evidence for PDFs whose fonts (`CIDFont+F1`) carry no bold.
 - Known limits:
+  - a ruled table without rules between items puts a whole column of items in one cell (one cell per column, lines joined with `\n`)
   - bullets are not rebuilt (only numbered lists)
   - bold that comes from a docx *table style's* conditional formatting is not read
   - borderless wrapped-cell detection is a heuristic (wrap lines must not start in the first column)

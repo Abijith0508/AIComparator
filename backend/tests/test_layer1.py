@@ -1,24 +1,13 @@
 """Layer 1 checks. The docx is the ground truth for the PDF flow (see CLAUDE.md)."""
 import os
-import shutil
-import sys
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import make_fixtures
 
-from layer1 import extract  # noqa: E402
-from layer1.edges import finalize, tiles  # noqa: E402
-from layer1.model import Cell, to_json  # noqa: E402
-import make_fixtures  # noqa: E402
-
-
-@pytest.fixture(scope="session")
-def fx(tmp_path_factory):
-    if not shutil.which("soffice"):
-        pytest.skip("LibreOffice (soffice) is needed to render fixtures")
-    return make_fixtures.build(str(tmp_path_factory.mktemp("fx")))
+from layer1 import extract
+from layer1.edges import finalize, jag, size_score
+from layer1.model import Cell, to_json
 
 
 def get(fx, name):
@@ -106,7 +95,9 @@ def test_edge_confidence_ruled_vs_borderless(fx):
     assert all(e.conf >= 0.9 for e in ruled.edges)
     loose = next(b for b in get(fx, "borderless.pdf").blocks if b.kind == "table")
     assert loose.edges and all(e.conf <= 0.85 for e in loose.edges)
-    assert all(e.conf == 1.0 for b in get(fx, "basic.docx").blocks if b.kind == "table" for e in b.edges)
+    docx = [e for b in get(fx, "basic.docx").blocks if b.kind == "table" for e in b.edges]
+    assert all(e.conf == e.why["ratio"] for e in docx)  # exact grid: only the size ratio lowers conf
+    assert any(e.conf < 1.0 for e in docx) and all(e.conf == 1.0 for e in docx if e.feat["span_ratio"] == 1.0)
 
 
 def box_cell(r, c, rs, cs, box):
@@ -127,16 +118,19 @@ def test_clean_join_keeps_spanning_cell():
     assert not t.pruned and {(e.src, e.dst) for e in t.edges if e.dir == "R"} == {("t-r0c0", "t-r0c1"), ("t-r0c0", "t-r1c1")}
 
 
-def test_staggered_three_boxes_are_cut():
-    # A ends halfway down C: the join is not clean.
+def test_staggered_three_boxes_lower_conf_but_stay_joined():
+    # A ends halfway down C: A->C overhangs C by 50% (jag 0); A->B is contained, but A's
+    # neighbours miss A's bottom edge by 1/3 of A (wide-side check: 0.56). Jaggedness only
+    # lowers conf (L2 weighs it); it never cuts the table.
     a = box_cell(0, 0, 2, 1, (0, 0, 50, 30))
     b = box_cell(0, 1, 1, 1, (50, 0, 100, 20))
     c = box_cell(1, 1, 2, 1, (50, 20, 100, 40))
     blocks = finalize("t", [a, b, c], dict(GEO, ygap=[0.0, 0.0, 0.0]))
-    (t,) = [blk for blk in blocks if blk.kind == "table"]
-    assert {(e.src, e.dst) for e in t.pruned} == {("t-x0c0", "t-r0c0"), ("t-x0c0", "t-r1c0")}
-    assert not [e for e in t.edges if e.dir == "R"]  # A is cut loose
-    assert [blk.kind for blk in blocks] == ["text", "table"]
+    assert [blk.kind for blk in blocks] == ["table"]
+    (t,) = blocks
+    r = {e.dst: e for e in t.edges if e.dir == "R"}
+    assert not t.pruned and r["t-r0c1"].why["jag"] == 0.556 and r["t-r1c1"].conf == 0.0
+    assert r["t-r0c1"].feat["span_ratio"] == 1.5
 
 
 def test_wide_gutter_splits_side_by_side_tables():
@@ -145,9 +139,33 @@ def test_wide_gutter_splits_side_by_side_tables():
     assert [b.kind for b in blocks] == ["table", "table"] and [b.n_cols for b in blocks] == [2, 2]
 
 
-def test_tiles_rule():
-    assert tiles((0, 40), [(0, 20), (20, 40)], 1)
-    assert not tiles((0, 30), [(0, 20), (20, 40)], 1)
+def test_jag_curve():
+    assert jag((0, 100), (0, 100)) == 1.0
+    assert jag((0, 100), (1, 101)) == 1.0  # under `snap`: jitter
+    assert round(jag((0, 100), (10, 110)), 2) == 0.96
+    assert round(jag((0, 100), (30, 130)), 2) == 0.64
+    assert jag((0, 100), (50, 150)) == 0.0
+    assert jag((0, 40), (0, 20)) == 1.0  # contained; the wide side is checked by wide_side()
+
+
+def test_wide_cell_over_cells_that_tile_it_stays_clean():
+    a = box_cell(0, 0, 1, 2, (0, 0, 100, 20))  # "Weight (kg)" over Net | Gross
+    b = box_cell(1, 0, 1, 1, (0, 20, 50, 40))
+    c = box_cell(1, 1, 1, 1, (50, 20, 100, 40))
+    (t,) = finalize("t", [a, b, c], dict(GEO, xgap=[0.0], ygap=[0.0]))
+    d = [e for e in t.edges if e.dir == "D"]
+    assert len(d) == 2 and all(e.conf == 1.0 and e.feat["span_ratio"] == 2.0 for e in d)
+
+
+def test_small_to_big_link_drops_linearly_with_the_ratio():
+    assert [size_score(1, r) for r in (1, 1.25, 1.5, 2, 3)] == [1.0, 0.75, 0.5, 0.0, 0.0]
+    assert size_score(2, 1) == 1.0  # big -> small (a spanning header over sub-columns) is not penalised
+    a = box_cell(0, 0, 1, 1, (0, 0, 50, 20))   # a key cell ...
+    b = box_cell(0, 1, 2, 1, (50, 0, 100, 30))  # ... linked to a value 1.5x its height
+    c = box_cell(1, 0, 1, 1, (0, 20, 50, 30))
+    (t,) = finalize("t", [a, b, c], dict(GEO, xgap=[0.0], ygap=[0.0]))
+    r = {e.src: e for e in t.edges if e.dir == "R"}
+    assert r["t-r0c0"].why["ratio"] == 0.5 and not t.pruned  # lowers conf, never prunes
 
 
 # ---------- refusals and determinism ----------

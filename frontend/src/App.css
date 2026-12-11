@@ -22,6 +22,12 @@ header h1 { font-size: 16px; margin: 0 12px 0 0; font-weight: 600; }
 .tabs { display: flex; gap: 4px; padding: 12px 20px 0; border-bottom: 1px solid #dde0e7; }
 .tabs button { border: 1px solid transparent; border-bottom: none; background: none; padding: 7px 14px; border-radius: 6px 6px 0 0; cursor: pointer; font: inherit; color: #556; }
 .tabs button.on { background: #fff; border-color: #dde0e7; color: #1d2330; font-weight: 600; margin-bottom: -1px; }
+.tabs .group { display: flex; align-items: flex-end; gap: 4px; }
+.tabs .group + .group { margin-left: 10px; padding-left: 14px; border-left: 1px solid #dde0e7; }
+.tabs .glabel { align-self: center; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8a90a0; margin-right: 6px; }
+.tabs .step { display: inline-block; min-width: 16px; margin-right: 6px; font-size: 10px; line-height: 16px; border-radius: 8px; background: #eef0f4; color: #667; text-align: center; }
+.tabs button.on .step { background: #1d2330; color: #fff; }
+.clean-text { margin: 10px 0; white-space: pre-wrap; }
 
 .split { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; padding: 14px 20px 40px; }
 aside { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 80px); overflow: auto; }
@@ -90,3 +96,30 @@ figcaption { font-weight: 600; margin-bottom: 6px; }
 .removed .row { display: flex; gap: 6px; margin-bottom: 10px; }
 .removed table { background: #fff; }
 .json pre { background: #fff; border: 1px solid #e2e5ec; border-radius: 8px; padding: 12px; overflow: auto; max-height: 75vh; font-size: 12px; }
+
+.tables { padding: 14px 20px 40px; }
+.tables section { background: #fff; border: 1px solid #e2e5ec; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+.tables h3 { margin: 0 0 8px; font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
+table.plain { border-collapse: collapse; }
+table.plain td { border: 1px solid #c9ced8; padding: 4px 8px; vertical-align: top; white-space: pre-wrap; }
+.tables .note { margin-top: 6px; font-size: 12px; }
+
+/* ---------- Keys page ---------- */
+.records { padding: 14px 20px 40px; }
+.records section { background: #fff; border: 1px solid #e2e5ec; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+.records h3 { margin: 0 8px 8px 0; font-size: 14px; }
+.records .toolbar input[type=text], .records .toolbar input:not([type]) { border: 1px solid #cfd3dc; border-radius: 5px; padding: 3px 8px; font: inherit; }
+.records label { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
+.scroll.tall { max-height: 70vh; }
+table.recs td { width: auto !important; }
+table.recs thead th { position: sticky; top: 0; background: #fff; }
+table.recs tr.problem { background: #fff8e8; }
+
+.keysbtn { margin-left: auto; border: 1px solid #cfd3dc; background: #fff; border-radius: 5px; padding: 3px 10px; cursor: pointer; font: inherit; }
+.keysbtn.on { background: #1d2330; color: #fff; }
+.keys input, .keys textarea { border: 1px solid #cfd3dc; border-radius: 5px; padding: 3px 8px; font: inherit; width: 100%; box-sizing: border-box; }
+.keys h3 input { width: auto; font-weight: 600; margin: 0 8px; }
+.keys textarea { resize: vertical; }
+.keys button { border: 1px solid #cfd3dc; background: #fff; border-radius: 5px; padding: 3px 10px; cursor: pointer; font: inherit; }
+.keys button.primary { background: #1d2330; color: #fff; border-color: #1d2330; }
+.keys button:disabled { opacity: .5; cursor: default; }

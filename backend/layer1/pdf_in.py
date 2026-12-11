@@ -169,7 +169,11 @@ def prepare(page, pno, body, doc):
     fp = p.filter(lambda o: o.get("object_type") != "char" or (o["x0"], o["top"], o["text"]) not in bad)
     for im in p.images:
         doc.removed.append(Removed(im.get("name") or "", pno, r2(union([im])), "image"))
-    words = [w for w in fp.extract_words(return_chars=True) if w["text"].strip()]
+    # pdfplumber's default tolerances are 3pt, fine for ~10pt text but they merge the lines of
+    # small text (4pt fonts, 5pt leading) and interleave their letters: scale to the char size.
+    size = median([c["size"] for c in fp.chars], 10.0)
+    words = [w for w in fp.extract_words(return_chars=True, x_tolerance=TOL["word_x"] * size,
+                                          y_tolerance=TOL["word_y"] * size) if w["text"].strip()]
     return {
         "pno": pno, "page": fp, "W": W, "H": H, "words": words, "fills": fills,
         "tables": fp.find_tables(),
@@ -575,8 +579,7 @@ def extract_pdf(path) -> Doc:
             if isinstance(it, Raw):
                 n = tcount[it.pno]
                 tcount[it.pno] += 1
-                rowh = median([c._vbox[3] - c._vbox[1] for c in it.cells if c.rs == 1], 10.0)
-                geo = {"tol": TOL["tile_frac"] * rowh, "ruled": it.ruled, "xgap": it.xgap, "ygap": it.ygap,
+                geo = {"ruled": it.ruled, "xgap": it.xgap, "ygap": it.ygap,
                        "cont": it.cont, "rule_w": rule_w}
                 notes = it.notes + ([] if it.ruled else ["borderless"])
                 doc.blocks += finalize(f"p{it.pno}-t{n}", it.cells, geo, notes)

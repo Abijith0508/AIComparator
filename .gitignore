@@ -4,3 +4,6 @@ __pycache__/
 frontend/node_modules/
 frontend/dist/
 *.layer1.json
+data/*
+data
+*.tsbuildinfo
